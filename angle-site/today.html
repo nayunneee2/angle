@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>November Issue — Angle</title>
+  <link rel="icon" href="assets/angle-logo.png">
+  <script>
+    // This month's issues are read on the same article page as every other issue.
+    (function () {
+      var map = {delivery: 6, bond: 7, map: 8};
+      var key = new URLSearchParams(location.search).get('story');
+      var t = map[key] !== undefined ? map[key] : 6;
+      location.replace('article.html?topic=' + t + '&article=3');
+    })();
+  </script>
+</head>
+<body>
+  <p><a href="article.html?topic=6&amp;article=3">11월 이슈로 이동</a></p>
+</body>
+</html>

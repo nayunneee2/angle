@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My Page — Angle</title>
+  <link rel="icon" href="assets/angle-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="insight.css">
+</head>
+<body class="mypage">
+  <header class="site-header">
+    <a class="corner brand" href="index.html" aria-label="앵글 홈"><span class="brand-crop"><img src="assets/angle-logo.png" alt=""></span></a>
+    <div class="site-nav" role="navigation" aria-label="주 메뉴"><a href="about.html">About</a><a href="insight.html">Insight</a><a href="issues.html">Articles</a></div>
+    <a class="corner menu-toggle" href="mypage.html" aria-current="page">My Page</a>
+  </header>
+
+  <main class="archive-main personal-archive">
+    <div class="ar-top">
+      <div>
+        <p class="ar-label">MY ANGLE · ARCHIVE</p>
+        <h1>My Page</h1>
+        <p class="ar-intro">저장한 기사와 직접 분석한 기사를 모아둔 아카이브입니다.<br>현재 브라우저에 저장된 내용만 표시합니다.</p>
+      </div>
+      <button id="logout" class="logout-button" type="button">로그아웃</button>
+    </div>
+
+    <section class="ar-sec" id="saved-articles-sec">
+      <div class="ar-sec-head"><h2>SAVED ARTICLES</h2><span class="ar-count" id="bookmark-count"></span><span class="ar-sub">북마크한 기사</span></div>
+      <ol class="ar-list" id="saved-articles"></ol>
+    </section>
+
+    <section class="ar-sec" id="my-insights">
+      <div class="ar-sec-head"><h2>MY INSIGHTS</h2><span class="ar-count" id="insight-count"></span><span class="ar-sub">Insight에서 분석하고 저장한 기사</span></div>
+      <ol class="ar-list" id="saved-insights"></ol>
+    </section>
+
+    <section class="ar-sec" id="my-views">
+      <div class="ar-sec-head"><h2>MY VIEWS</h2><span class="ar-count" id="note-count"></span><span class="ar-sub">기사에 남긴 나의 관점</span></div>
+      <ol class="ar-list" id="saved-notes"></ol>
+    </section>
+
+    <details class="ar-profile">
+      <summary>PROFILE</summary>
+      <section class="profile-editor" aria-labelledby="profile-title">
+        <div class="profile-photo" id="profile-photo" aria-hidden="true">A</div>
+        <div>
+          <h2 id="profile-title">프로필 설정</h2>
+          <label class="profile-upload">사진 변경<input id="profile-image" type="file" accept="image/*"></label>
+          <label class="profile-name-label" for="profile-name">이름</label>
+          <div class="profile-name-row"><input id="profile-name" type="text" maxlength="20" value="ANGLE"><button id="profile-save" type="button">저장</button></div>
+        </div>
+      </section>
+    </details>
+  </main>
+
+  <footer>
+    <a href="index.html"><span class="footer-logo"><img src="assets/angle-logo.png" alt="Angle"></span></a>
+    <span>세상을 보는 새로운 각도.</span>
+    <a href="issues.html">이슈 둘러보기 ↗</a>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="monthly.js"></script>
+  <script src="personal.js"></script>
+  <script src="navigation.js"></script>
+</body>
+</html>

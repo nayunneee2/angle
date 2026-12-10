@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>기사 상세 — Angle</title>
+  <meta name="description" content="기사의 사실과 찬반 관점을 함께 읽는 앵글의 기사 상세 페이지.">
+  <link rel="icon" href="assets/angle-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body class="article-page">
+  <header class="site-header">
+    <a class="corner brand" href="index.html" aria-label="앵글 홈"><span class="brand-crop"><img src="assets/angle-logo.png" alt=""></span></a>
+    <div class="site-nav" role="navigation" aria-label="주 메뉴"><a href="about.html">About</a><a href="insight.html">Insight</a><a href="issues.html" aria-current="page">Articles</a></div>
+    <a class="corner menu-toggle" href="mypage.html">My Page</a>
+  </header>
+
+  <main class="reading-layout">
+    <!-- Left rail: issue context and reading tools -->
+    <aside class="reading-sidebar">
+      <a class="back-to-issue" href="issues.html" id="back-link"></a>
+      <p class="sidebar-description"></p>
+      <div class="reading-tools sidebar-tools" aria-label="기사 읽기 도구">
+        <button id="bookmark" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg><span>북마크</span></button>
+        <button id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="m8.7 10.7 6.6-3.9m-6.6 6.5 6.6 3.9"/></svg><span>공유하기</span></button>
+        <button id="font-up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19 9 5h1l5.5 14M5.6 14h7.8M18.5 4v6M15.5 7h6"/></svg><span>글자 크게</span></button>
+        <button id="font-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19 9 5h1l5.5 14M5.6 14h7.8M15.5 7h6"/></svg><span>글자 작게</span></button>
+        <button id="listen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span>음성 듣기</span></button>
+        <button id="report" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6"/></svg><span>신고하기</span></button>
+      </div>
+      <p class="device-note">북마크와 내 관점은<br>이 브라우저에 저장됩니다.</p>
+      <a class="home-link" href="issues.html">← Angle Issue</a>
+    </aside>
+
+    <!-- 관점 표시: spans the article and the comparison rail, since it applies to both -->
+      <section class="layer-panel" aria-labelledby="layer-title">
+        <p class="layer-title" id="layer-title">관점 표시 <span>본문과 비교 기사에 함께 적용</span></p>
+        <div class="reading-tools layer-tools" aria-label="관점 표시 켜고 끄기">
+          <button data-view="organization" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21c.8-5 3-7 7-7s6.2 2 7 7"/></svg><span>단체 인터뷰</span></button>
+          <button data-view="personal" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21c.8-5 3-7 7-7s6.2 2 7 7"/></svg><span>개인 인터뷰</span></button>
+          <button data-view="positive" aria-pressed="true"><svg class="positive-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg><span>찬성</span></button>
+          <button data-view="negative" aria-pressed="true"><svg class="negative-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg><span>반대</span></button>
+          <button data-view="fact" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg><span>사실</span></button>
+        </div>
+      </section>
+
+    <!-- Center: the article and its comments -->
+    <section class="article-column">
+      <article id="story-article">
+        <div class="article-heading">
+          <h1></h1>
+          <p class="article-meta"></p>
+        </div>
+        <div id="article-body" class="article-body"></div>
+        <p class="article-disclaimer">이 기사는 전시를 위해 원문 기사를 요약·재구성한 기사입니다.</p>
+      </article>
+
+      <aside class="view-angle" id="comments">
+        <h2>Article View</h2>
+        <div class="view-block comment-list">
+          <div class="my-views" aria-live="polite"></div>
+        </div>
+        <form id="view-form">
+          <fieldset>
+            <legend class="sr-only">댓글 관점 선택</legend>
+            <label><input type="radio" name="stance" value="negative" required>반대</label><label><input type="radio" name="stance" value="positive">찬성</label>
+          </fieldset>
+          <label class="sr-only" for="view-text">댓글 내용</label>
+          <textarea id="view-text" maxlength="500" required rows="4" placeholder="이 기사에 대한 댓글을 입력하세요"></textarea>
+          <div class="form-bottom"><span>이 브라우저에 저장되는 댓글</span><button type="submit">등록</button></div>
+        </form>
+      </aside>
+    </section>
+
+    <!-- Right rail: compare with other articles on the same issue -->
+    <aside class="comparison-rail" aria-label="다른 기사 비교">
+      <section class="angle-diagram comparison-diagram" aria-label="다른 기사와 관점 비교">
+        <div class="compare-guide" aria-live="polite">
+          <span class="compare-guide-label">COMPARE</span>
+          <p class="compare-guide-title"><span aria-hidden="true">→</span> 기사를 선택해 비교해보세요.</p>
+          <p class="compare-guide-desc">다른 관점의 기사를 클릭하면 현재 기사와 나란히 비교할 수 있습니다.</p>
+        </div>
+        <div class="horizontal-map"></div>
+        <div class="comparison-caption">
+          <h3></h3>
+          <p class="article-body comparison-full-copy"></p>
+          <a id="comparison-link">이 기사 읽기 ↗</a>
+        </div>
+      </section>
+      <section class="cross-angle other-angles" aria-labelledby="other-angles-title">
+        <div class="other-angles-head">
+          <h2 id="other-angles-title">Other Angles</h2>
+          <p>다른 해의 이슈를 골라 무작위 기사 3건 보기 · 초록 찬성, 노랑 반대, 흰색 사실</p>
+        </div>
+        <div class="angle-filter" role="group" aria-label="연도별 이슈로 보기"></div>
+        <button type="button" class="cross-shuffle">다른 기사 보기 ↻</button>
+        <div class="cross-list angle-cards"></div>
+      </section>
+    </aside>
+  </main>
+
+  <p id="status-message" role="status" aria-live="polite"></p>
+
+  <script src="data.js"></script>
+  <script src="monthly.js"></script>
+  <script src="article-data.js"></script>
+  <script src="articles.js"></script>
+  <script src="article.js"></script>
+  <script src="navigation.js"></script>
+  <script src="onboarding.js"></script>
+</body>
+</html>
