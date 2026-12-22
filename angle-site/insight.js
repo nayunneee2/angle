@@ -59,16 +59,18 @@
   const findWords = (s, list) => { const t = s.replace(NEUTRAL, ' '); return list.filter(w => t.includes(w)); };
 
   // ---------- Sentence splitting ----------
-  function splitSentences(text) {
+  // withPara: also return which original paragraph each sentence came from (for the article view).
+  function splitSentences(text, withPara) {
     const out = [];
-    text.replace(/\r/g, '').split(/\n+/).map(p => p.trim()).filter(Boolean).forEach(p => {
+    text.replace(/\r/g, '').split(/\n+/).map(p => p.trim()).filter(Boolean).forEach((p, pi) => {
       const parts = p.match(/[^.!?。…]+(?:[.!?。…]+["”’']?|$)/g) || [p];
       parts.map(s => s.trim()).filter(Boolean).forEach(s => {
-        if (out.length && (s.length < 8 || /^["”’']/.test(s))) out[out.length - 1] += ' ' + s;
-        else out.push(s);
+        if (out.length && (s.length < 8 || /^["”’']/.test(s))) out[out.length - 1].t += ' ' + s;
+        else out.push({t: s, p: pi});
       });
     });
-    return out.filter(s => s.replace(/\s/g, '').length > 1);
+    const kept = out.filter(s => s.t.replace(/\s/g, '').length > 1);
+    return withPara ? kept : kept.map(s => s.t);
   }
 
   // ---------- Classify one sentence and write its reason ----------
@@ -184,7 +186,7 @@
   }
 
   // ---------- Stage control ----------
-  const stages = {input: $('#stage-input'), confirm: $('#stage-confirm'), result: $('#stage-result')};
+  const stages = {input: $('#stage-input'), confirm: $('#stage-confirm'), result: $('#stage-result'), compare: $('#stage-compare')};
   function show(name) {
     Object.entries(stages).forEach(([k, el]) => { el.hidden = k !== name; });
     window.scrollTo({top: 0, behavior: 'auto'});
@@ -240,11 +242,16 @@
     });
   });
   $('#back-input').addEventListener('click', () => show('input'));
+  let seq = 0;
+  function analyze(info) {
+    const sentences = splitSentences(info.body, true).map(({t, p}) => ({...classify(t), p}));
+    return {id: 'in' + Date.now().toString(36) + (seq++).toString(36), info: {title: info.title || '', press: info.press || '', date: info.date || '', url: info.url || ''},
+      analyzedAt: today(), sentences, result: overall(sentences)};
+  }
   $('#run-analysis').addEventListener('click', () => {
     if (!pending) return;
-    const sentences = splitSentences(pending.body).map(classify);
-    current = {id: 'in' + Date.now().toString(36), info: {title: pending.title, press: pending.press, date: pending.date, url: pending.url},
-      analyzedAt: today(), sentences, result: overall(sentences)};
+    compareSet = null;
+    current = analyze(pending);
     render(current, false);
   });
   const today = () => { const d = new Date(); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
@@ -283,6 +290,51 @@
     squares: n => `<span class="in-dots sq">${Array.from({length: Math.min(n, 24)}, () => '<i></i>').join('')}${n > 24 ? '<em>…</em>' : ''}</span>`
   };
 
+  // 03 · one bar for the whole article: 20 cells by text length, each cell takes the sentence it falls on.
+  function signalBar(sentences) {
+    const lens = sentences.map(x => Math.max(1, x.text.length)); const total = lens.reduce((a, b) => a + b, 0) || 1;
+    const ends = []; lens.reduce((acc, l) => { ends.push(acc + l); return acc + l; }, 0);
+    const fill = t => t.includes('fact-backed') ? `linear-gradient(to bottom right,#fff 0 calc(50% - .6px),${t.includes('positive') ? '#c2f7cb' : '#ffffc8'} calc(50% + .6px) 100%)` : t.includes('positive') ? '#c2f7cb' : t.includes('negative') ? '#ffffc8' : '#fff';
+    let out = '';
+    for (let k = 0; k < 20; k++) {
+      const pos = (k + 0.5) / 20 * total; const i = Math.max(0, ends.findIndex(e => e >= pos));
+      const s = sentences[i]; const type = CATS[s.cat].type;
+      const shape = s.voice === 'personal' ? 'circle' : s.voice === 'organization' ? 'square' : '';
+      const tone = shape ? (type.includes('negative') ? 'negative-interview' : type.includes('positive') ? 'positive-interview' : '') : '';
+      out += `<span class="signal-cell ${shape} ${tone}" data-jump="${i}" title="${i + 1}번 문장 · ${CATS[s.cat].label}" style="--cell:5%;--signal:${fill(type)}"></span>`;
+    }
+    return out;
+  }
+
+  // ---------- Article view (same marks and layer buttons as the article page) ----------
+  const layerButtons = () => [
+    ['organization', '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21c.8-5 3-7 7-7s6.2 2 7 7"/></svg>', '단체 인터뷰'],
+    ['personal', '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21c.8-5 3-7 7-7s6.2 2 7 7"/></svg>', '개인 인터뷰'],
+    ['positive', '<svg class="positive-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg>', '찬성'],
+    ['negative', '<svg class="negative-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg>', '반대'],
+    ['fact', '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m7 12 3 3 7-7"/></svg>', '사실']
+  ].map(([v, icon, label]) => `<button type="button" data-view="${v}" aria-pressed="${!document.body.classList.contains('hide-' + v)}">${icon}<span>${label}</span></button>`).join('');
+  const markClass = s => CATS[s.cat].type + (s.voice ? ' ' + s.voice : '');
+  function articleBody(sentences, pre) {
+    pre = pre || 's-';
+    return sentences.map((s, i) => {
+      const gap = i > 0 && s.p != null && sentences[i - 1].p != null && s.p !== sentences[i - 1].p ? ' class="in-para"' : '';
+      return `<p${gap}><mark class="${markClass(s)}" data-i="${i}" id="${pre}${i}" tabindex="0" role="button" aria-label="${i + 1}번 문장 · ${CATS[s.cat].label}">${esc(s.text)}</mark></p>`;
+    }).join('');
+  }
+  function showWhy(i, rec, markEl, box, tag) {
+    rec = rec || current;
+    const s = rec && rec.sentences[i]; if (!s) return;
+    document.querySelectorAll('.in-article-body mark.is-picked').forEach(m => m.classList.remove('is-picked'));
+    const m = markEl || document.getElementById('s-' + i); if (m) m.classList.add('is-picked');
+    const voice = s.voice ? `<i class="${s.voice === 'organization' ? 's' : 'o'}"></i>${s.voice === 'organization' ? '단체 인터뷰' : '개인 인터뷰'} · ` : '';
+    (box || $('#result .in-why')).innerHTML = `
+      <p class="in-why-head">${tag ? `<span class="in-slot-letter">${tag}</span>` : ''}<span class="in-num">${String(i + 1).padStart(2, '0')}</span><span class="in-why-tag"><i style="--f:${fillOf(s.cat)}"></i>${voice}${CATS[s.cat].label}</span></p>
+      <p class="in-why-text">${esc(s.text)}</p>
+      <p class="in-reason-q">왜 이렇게 분석되었나요?</p>
+      <ul class="in-why-list">${s.reason.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+  }
+
   // ---------- Render result ----------
   function render(rec, fromSaved) {
     const res = rec.result;
@@ -293,7 +345,8 @@
     const legend = CAT_KEYS.map(k => `<li><i style="--f:${fillOf(k)}"></i>${CATS[k].label}</li>`).join('') + '<li><i class="o"></i>개인 발언</li><li><i class="s"></i>기관·단체 발언</li>';
     const rows = infoRows(info);
 
-    $('#result').innerHTML = `
+    const backBtn = compareSet && compareSet.includes(rec) ? `<button class="in-back" type="button" id="back-compare">← 비교 결과로 돌아가기 <span>${LETTERS[compareSet.indexOf(rec)]} 기사</span></button>` : '';
+    $('#result').innerHTML = backBtn + `
       <section class="in-sec">
         <p class="in-sec-label"><span>01</span>ARTICLE</p>
         <dl class="in-info">${rows.length ? infoHtml(info) : '<div><dt>정보</dt><dd class="muted">붙여넣은 본문 · 기사 정보 없음</dd></div>'}<div><dt>분석일</dt><dd>${esc(rec.analyzedAt)}</dd></div></dl>
@@ -310,30 +363,34 @@
 
       <section class="in-sec">
         <p class="in-sec-label"><span>03</span>COLOR PATTERN</p>
-        <div class="in-pattern">
-          ${fan(res)}
-          <div>
-            <p class="in-small">문장 순서대로 본 흐름</p>
-            ${sequence(rec.sentences)}
-            <p class="in-small">글자 길이로 본 비중</p>
-            <div class="signal-line in-signal" aria-hidden="true">${segmentSignals(rec.sentences.map(s => ({type: CATS[s.cat].type + (s.voice ? ' ' + s.voice : ''), text: s.text})))}</div>
-            <ul class="in-legend">${legend}</ul>
-          </div>
+        <div class="signal-line in-signal in-signal-bar" role="img" aria-label="기사 전체의 관점 흐름">${signalBar(rec.sentences)}</div>
+        <div class="in-bar-scale" aria-hidden="true"><span>기사 시작</span><span>기사 끝</span></div>
+        <div class="in-bar-guide">
+          <p class="in-bar-copy">이 한 줄이 기사 전체입니다. 왼쪽부터 오른쪽으로 기사 처음부터 끝까지를 글자 분량에 따라 20칸으로 나누고, 각 칸에 그 부분 문장의 관점을 색과 조형으로 표시했습니다. 기사 목록의 컬러 바와 같은 방식이에요. 따옴표로 옮긴 발언은 칸 가운데에 네모(단체)나 동그라미(개인)로 표시되고, 도형의 색은 그 발언의 찬반을 따릅니다. 칸을 누르면 04에서 해당 문장으로 이동합니다.</p>
+          <ul class="in-bar-legend">
+            <li><i style="--f:#c2f7cb"></i><b>찬성</b>긍정적인 평가가 담긴 문장</li>
+            <li><i style="--f:#ffffc8"></i><b>반대</b>우려나 비판이 담긴 문장</li>
+            <li><i style="--f:#fff"></i><b>사실</b>찬반 없이 정보를 전하는 문장</li>
+            <li><i style="--f:linear-gradient(135deg,#fff 0 49.5%,#c2f7cb 50.5% 100%)"></i><i style="--f:linear-gradient(135deg,#fff 0 49.5%,#ffffc8 50.5% 100%)"></i><b>사선 칸</b>사실을 바탕으로 한 찬성·반대</li>
+            <li><i class="s"></i><b>네모</b>기관·단체의 발언(단체 인터뷰)</li>
+            <li><i class="o"></i><b>동그라미</b>개인의 발언(개인 인터뷰)</li>
+          </ul>
         </div>
       </section>
 
       <section class="in-sec">
         <p class="in-sec-label"><span>04</span>SENTENCE BY SENTENCE</p>
-        <p class="in-small">문장을 누르면 분석 이유를 볼 수 있습니다.</p>
-        <ol class="in-sentences">${rec.sentences.map((s, i) => `
-          <li class="in-sentence" id="s-${i}" style="--f:${fillOf(s.cat)}">
-            <button type="button" class="in-sentence-btn" aria-expanded="false" aria-controls="r-${i}">
-              <span class="in-bar"></span><span class="in-num">${String(i + 1).padStart(2, '0')}</span>
-              <span class="in-text">${esc(s.text)}</span>
-              <span class="in-tag">${s.voice ? `<i class="${s.voice === 'organization' ? 's' : 'o'}"></i>` : ''}${CATS[s.cat].label}</span>
-            </button>
-            <div class="in-reason" id="r-${i}" hidden><p class="in-reason-q">왜 이렇게 분석되었나요?</p><ul>${s.reason.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
-          </li>`).join('')}</ol>
+        <p class="in-small">기사 페이지처럼 문장 위에 관점 색과 조형이 표시됩니다. 아래 버튼으로 켜고 끌 수 있고, 문장을 누르면 분석 이유를 볼 수 있습니다.</p>
+        <div class="in-reader">
+          <div class="layer-panel in-layer">
+            <p class="layer-title">관점 표시 <span>버튼으로 색과 조형 켜고 끄기</span></p>
+            <div class="reading-tools layer-tools" aria-label="관점 표시 켜고 끄기">${layerButtons()}</div>
+          </div>
+          <div class="in-read-grid">
+            <div class="in-article"><div class="article-body in-article-body">${articleBody(rec.sentences)}</div></div>
+            <aside class="in-why" aria-live="polite"><p class="in-why-empty">문장을 누르면<br>“왜 이렇게 분석되었나요?”가 여기에 표시됩니다.</p></aside>
+          </div>
+        </div>
       </section>
 
       <section class="in-sec">
@@ -367,24 +424,26 @@
 
   // Result interactions
   $('#result').addEventListener('click', e => {
-    const btn = e.target.closest('.in-sentence-btn');
-    if (btn) {
-      const open = btn.getAttribute('aria-expanded') !== 'true';
-      btn.setAttribute('aria-expanded', String(open));
-      btn.nextElementSibling.hidden = !open;
-      btn.parentElement.classList.toggle('is-open', open);
+    const layer = e.target.closest('.in-layer [data-view]');
+    if (layer) {
+      const on = layer.getAttribute('aria-pressed') !== 'true';
+      layer.setAttribute('aria-pressed', String(on));
+      document.body.classList.toggle('hide-' + layer.dataset.view, !on);
       return;
     }
+    const mk = e.target.closest('.in-article-body mark[data-i]');
+    if (mk) { showWhy(Number(mk.dataset.i)); return; }
     const jump = e.target.closest('[data-jump]');
     if (jump) {
-      const li = document.getElementById('s-' + jump.dataset.jump);
-      const b = li.querySelector('.in-sentence-btn');
-      if (b.getAttribute('aria-expanded') !== 'true') b.click();
-      li.scrollIntoView({behavior: 'smooth', block: 'center'});
+      const i = Number(jump.dataset.jump);
+      showWhy(i);
+      const m = document.getElementById('s-' + i);
+      if (m) m.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
+    if (e.target.closest('#back-compare')) { show('compare'); return; }
     if (e.target.id === 'new-analysis') {
-      pending = null; current = null; pasteUrl = '';
+      pending = null; current = null; pasteUrl = ''; compareSet = null;
       ['#article-url', '#article-text', '#opt-title', '#opt-press', '#opt-date'].forEach(s => { $(s).value = ''; });
       $('#url-status').textContent = '';
       try { history.replaceState(null, '', 'insight.html'); } catch {}
@@ -402,6 +461,195 @@
       } else {
         e.target.textContent = '저장할 수 없습니다 (브라우저 저장소 확인)';
       }
+    }
+  });
+
+  $('#compare').addEventListener('keydown', e => {
+    const mk = e.target.closest && e.target.closest('.in-cmp-article mark[data-i]');
+    if (mk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mk.click(); }
+  });
+  $('#result').addEventListener('keydown', e => {
+    const mk = e.target.closest && e.target.closest('.in-article-body mark[data-i]');
+    if (mk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showWhy(Number(mk.dataset.i)); }
+  });
+
+  // ---------- Several articles at once ----------
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  let compareSet = null;
+  document.querySelector('.in-mode').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]'); if (!b) return;
+    const multi = b.dataset.mode === 'multi';
+    document.querySelectorAll('.in-mode [data-mode]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    $('#single-import').hidden = multi; $('#multi-form').hidden = !multi;
+  });
+  let slots = [{}, {}];
+  const readSlots = () => [...document.querySelectorAll('#multi-slots .in-slot')].map(el => ({
+    title: el.querySelector('[name=title]').value, press: el.querySelector('[name=press]').value, body: el.querySelector('textarea').value}));
+  function paintSlots() {
+    $('#multi-slots').innerHTML = slots.map((v, k) => `
+      <div class="in-slot">
+        <div class="in-slot-head">
+          <span class="in-slot-letter">${LETTERS[k]}</span>
+          <input name="title" type="text" maxlength="200" placeholder="제목 (선택)" value="${esc(v.title || '')}">
+          <input name="press" type="text" maxlength="60" placeholder="언론사 (선택)" value="${esc(v.press || '')}">
+          ${slots.length > 2 ? `<button type="button" class="in-slot-remove" data-remove="${k}" aria-label="${LETTERS[k]} 기사 빼기">×</button>` : ''}
+        </div>
+        <textarea rows="7" placeholder="${LETTERS[k]} 기사 본문을 붙여넣어 주세요.">${esc(v.body || '')}</textarea>
+      </div>`).join('');
+    $('#add-slot').hidden = slots.length >= 5;
+  }
+  paintSlots();
+  $('#add-slot').addEventListener('click', () => { slots = readSlots(); if (slots.length < 5) slots.push({}); paintSlots(); });
+  $('#multi-slots').addEventListener('click', e => {
+    const r = e.target.closest('[data-remove]'); if (!r) return;
+    slots = readSlots(); slots.splice(Number(r.dataset.remove), 1); paintSlots();
+  });
+  $('#multi-form').addEventListener('submit', e => {
+    e.preventDefault();
+    slots = readSlots();
+    const filled = slots.filter(v => v.body.trim().length >= 40 && splitSentences(v.body).length >= 2);
+    if (filled.length < 2) { $('#multi-status').textContent = '두 문장 이상의 본문이 있는 기사를 2개 이상 넣어주세요.'; return; }
+    $('#multi-status').textContent = '';
+    compareSet = filled.map(v => analyze({title: v.title.trim(), press: v.press.trim(), body: v.body.trim()}));
+    renderCompare(compareSet);
+  });
+
+  const nameOf = rec => rec.info.title || (() => { const t = rec.sentences[0] ? rec.sentences[0].text : ''; return '“' + (t.length > 34 ? t.slice(0, 34) + '…' : t) + '”'; })();
+  const statsOf = rec => {
+    const c = rec.result.counts, n = rec.result.total || 1;
+    const pos = c.positive + c['fact-positive'], neg = c.negative + c['fact-negative'];
+    const org = rec.sentences.filter(s => s.voice === 'organization').length, per = rec.sentences.filter(s => s.voice === 'personal').length;
+    return {pos, neg, fact: c.fact, n, factShare: (c.fact + c['fact-positive'] + c['fact-negative']) / n, lean: rec.result.lean, org, per, opinion: rec.result.opinionCount};
+  };
+  function compareRuler(recs) {
+    const w = 500, cell = 100, byKey = {};
+    recs.forEach((r, i) => (byKey[r.result.key] = byKey[r.result.key] || []).push(i));
+    const cells = CAT_KEYS.map((k, i) => `<rect x="${i * cell + .5}" y="40.5" width="${cell - 1}" height="40" fill="${svgFill(k)}" stroke="#3d3d37" stroke-width="1" ${byKey[k] ? '' : 'stroke-opacity=".35"'}/><text x="${i * cell + cell / 2}" y="104" text-anchor="middle" class="${byKey[k] ? 'on' : ''}">${CATS[k].label}</text>`).join('');
+    const marks = Object.entries(byKey).map(([k, list]) => list.map((ri, j) => {
+      const cx = CATS[k].order * cell + cell / 2 + (j - (list.length - 1) / 2) * 24;
+      return `<path d="M${cx - 10} 6H${cx + 10}V26H${cx + 4}L${cx} 34L${cx - 4} 26H${cx - 10}Z" fill="#3d3d37"/><text x="${cx}" y="21" text-anchor="middle" class="mk">${LETTERS[ri]}</text>`;
+    }).join('')).join('');
+    return `<svg class="in-ruler in-cmp-ruler" viewBox="-10 0 520 112" role="img" aria-label="기사별 전체 관점 위치">${svgDefs}${cells}${marks}</svg>`;
+  }
+  function renderCompare(recs) {
+    const st = recs.map(statsOf);
+    const pick = (fn, better) => { let b = 0; st.forEach((x, i) => { if (better(fn(x), fn(st[b]))) b = i; }); return b; };
+    const most = (fn) => pick(fn, (a, b) => a > b), least = (fn) => pick(fn, (a, b) => a < b);
+    const notes = [];
+    const allSame = recs.every(r => r.result.key === recs[0].result.key);
+    if (allSame) notes.push(`${recs.length}개 기사 모두 ${CATS[recs[0].result.key].phrase}이 주로 나타납니다. 아래 컬러 바에서 문장 배치의 차이를 살펴보세요.`);
+    const ip = most(x => x.lean), ineg = least(x => x.lean);
+    if (st[ip].lean > 0.05) notes.push(`<b>${LETTERS[ip]} 기사</b>에서 찬성 관점이 가장 두드러지게 나타납니다.`);
+    if (st[ineg].lean < -0.05 && ineg !== ip) notes.push(`<b>${LETTERS[ineg]} 기사</b>에서 반대 관점이 가장 두드러지게 나타납니다.`);
+    const ifact = most(x => x.factShare);
+    notes.push(`사실을 전하는 문장의 비중은 <b>${LETTERS[ifact]} 기사</b>가 가장 높습니다(${Math.round(st[ifact].factShare * 100)}%).`);
+    const iv = most(x => x.org + x.per);
+    if (st[iv].org + st[iv].per > 0) notes.push(`따옴표로 옮긴 발언은 <b>${LETTERS[iv]} 기사</b>에 가장 많이 담겨 있습니다(단체 □ ${st[iv].org} · 개인 ○ ${st[iv].per}).`);
+    const dots = (n, cls) => !n ? "" : `<span class="in-dots ${cls || ''}">${Array.from({length: Math.min(n, 18)}, () => '<i></i>').join('')}${n > 18 ? '<em>…</em>' : ''}</span>`;
+    const row = (label, fn) => `<tr><th scope="row">${label}</th>${recs.map((r, i) => `<td><span class="in-cmp-cell">${fn(r, st[i])}</span></td>`).join('')}</tr>`;
+    $('#compare').innerHTML = `
+      <section class="in-sec">
+        <p class="in-sec-label"><span>01</span>ARTICLES</p>
+        <ol class="in-cmp-list">${recs.map((r, i) => `<li><span class="in-slot-letter">${LETTERS[i]}</span><span class="in-cmp-name">${esc(nameOf(r))}</span><span class="in-cmp-meta">${[r.info.press, r.result.total + '개 문장'].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ol>
+      </section>
+      <section class="in-sec">
+        <p class="in-sec-label"><span>02</span>ANGLE MAP</p>
+        <p class="in-small">각 기사의 전체 관점이 앵글의 다섯 칸 중 어디에 놓이는지 보여줍니다.</p>
+        ${compareRuler(recs)}
+      </section>
+      <section class="in-sec">
+        <p class="in-sec-label"><span>03</span>COLOR PATTERN</p>
+        <p class="in-small">기사마다 처음부터 끝까지를 한 줄 20칸으로 나눈 컬러 바입니다. 줄을 누르면 그 기사의 자세한 분석으로 이동합니다.</p>
+        <div class="in-cmp-bars">${recs.map((r, i) => `
+          <button type="button" class="in-cmp-bar" data-open="${i}">
+            <span class="in-slot-letter">${LETTERS[i]}</span>
+            <span class="signal-line in-signal in-signal-bar in-signal-sm">${signalBar(r.sentences).replace(/ data-jump="\d+"/g, '')}</span>
+            <span class="in-cmp-key"><i style="--f:${fillOf(r.result.key)}"></i>${CATS[r.result.key].label}<em>자세히 →</em></span>
+          </button>`).join('')}</div>
+        <div class="in-bar-scale in-cmp-scale" aria-hidden="true"><span>기사 시작</span><span>기사 끝</span></div>
+      </section>
+      <section class="in-sec">
+        <p class="in-sec-label"><span>04</span>ARTICLES SIDE BY SIDE</p>
+        <p class="in-small">${recs.length === 2 ? '두 기사를 왼쪽(A)과 오른쪽(B)에 나란히 놓았습니다.' : '기사 페이지처럼 왼쪽에 A 기사를, 오른쪽 COMPARE에 나머지 기사를 놓았습니다. 오른쪽 위의 기사를 누르면 그 아래에 전체 기사가 펼쳐집니다.'} 문장 위의 색과 조형은 아래 버튼으로 켜고 끌 수 있고, 문장을 누르면 분석 이유가 표시됩니다.</p>
+        <div class="in-reader">
+          <div class="layer-panel in-layer">
+            <p class="layer-title">관점 표시 <span>버튼으로 색과 조형 켜고 끄기</span></p>
+            <div class="reading-tools layer-tools" aria-label="관점 표시 켜고 끄기">${layerButtons()}</div>
+          </div>
+          <div id="cmp-view"></div>
+          <div class="in-why in-cmp-why" aria-live="polite"><p class="in-why-empty">문장을 누르면 “왜 이렇게 분석되었나요?”가 여기에 표시됩니다.</p></div>
+        </div>
+      </section>
+      <section class="in-sec">
+        <p class="in-sec-label"><span>05</span>NUMBERS</p>
+        <div class="in-cmp-table-wrap"><table class="in-cmp-table">
+          <thead><tr><th></th>${recs.map((r, i) => `<th scope="col"><span class="in-slot-letter">${LETTERS[i]}</span></th>`).join('')}</tr></thead>
+          <tbody>
+            ${row('전체 방향', r => `<span class="in-cmp-key"><i style="--f:${fillOf(r.result.key)}"></i>${CATS[r.result.key].label}</span>`)}
+            ${row('가장 많이 나타난 요소', r => `${CATS[r.result.top].label} <small>${r.result.counts[r.result.top]}/${r.result.total}</small>`)}
+            ${row('찬성이 담긴 문장', (r, x) => `${dots(x.pos, 'pos')}<b>${x.pos}</b>`)}
+            ${row('반대가 담긴 문장', (r, x) => `${dots(x.neg, 'neg')}<b>${x.neg}</b>`)}
+            ${row('사실 중심 문장', (r, x) => `${dots(x.fact, 'sq')}<b>${x.fact}</b>`)}
+            ${row('의견이 포함된 문장', (r, x) => `${dots(x.opinion)}<b>${x.opinion}</b>`)}
+            ${row('발언 인용', (r, x) => `□ ${x.org} · ○ ${x.per}`)}
+          </tbody>
+        </table></div>
+      </section>
+      <section class="in-sec">
+        <p class="in-sec-label"><span>06</span>READING</p>
+        <ul class="in-cmp-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>
+        <p class="in-note">문장에 쓰인 단어와 구조를 기준으로 기사에 나타난 관점을 비교한 결과입니다. 어떤 기사가 옳거나 틀렸다고 판단하지 않습니다.</p>
+      </section>
+      <div class="in-actions in-final">
+        <button class="in-button ghost" type="button" id="cmp-again">기사 다시 넣기</button>
+        <button class="in-button" type="button" id="cmp-save">모두 My Page에 저장</button>
+        <a class="in-link" id="cmp-go" href="mypage.html#my-insights" hidden>My Page에서 보기 →</a>
+      </div>`;
+    cmpMain = 0; cmpOpen = 1;
+    paintCmpView();
+    show('compare');
+  }
+  let cmpMain = 0, cmpOpen = 1;
+  const cmpHead = (r, i) => `<p class="in-cmp-head"><span class="in-slot-letter">${LETTERS[i]}</span><span class="in-cmp-name">${esc(nameOf(r))}</span><span class="in-cmp-key"><i style="--f:${fillOf(r.result.key)}"></i>${CATS[r.result.key].label}</span></p>`;
+  const cmpArticle = (r, i) => `<article class="in-article in-cmp-article" data-rec="${i}">${cmpHead(r, i)}<div class="article-body in-article-body">${articleBody(r.sentences, 'c' + i + '-')}</div></article>`;
+  function paintCmpView() {
+    const recs = compareSet, view = $('#cmp-view');
+    if (recs.length === 2) { view.className = 'in-cmp-view two'; view.innerHTML = recs.map(cmpArticle).join(''); return; }
+    view.className = 'in-cmp-view many';
+    if (cmpOpen === cmpMain || cmpOpen >= recs.length) cmpOpen = recs.findIndex((_, i) => i !== cmpMain);
+    view.innerHTML = cmpArticle(recs[cmpMain], cmpMain) + `<aside class="in-cmp-rail" aria-label="비교할 기사">
+      <p class="in-cmp-rail-label">COMPARE <span>기사를 누르면 아래에 전체 기사가 펼쳐집니다</span></p>
+      <div class="in-cmp-rows">${recs.map((r, i) => i === cmpMain ? '' : `
+        <button type="button" class="in-cmp-row" data-pick="${i}" aria-pressed="${i === cmpOpen}">
+          <span class="in-slot-letter">${LETTERS[i]}</span>
+          <span class="in-cmp-row-main">
+            <span class="in-cmp-row-title">${esc(nameOf(r))}</span>
+            <span class="signal-line in-signal in-signal-bar in-signal-xs">${signalBar(r.sentences).replace(/ data-jump="\d+"/g, '')}</span>
+          </span>
+        </button>`).join('')}</div>
+      ${cmpArticle(recs[cmpOpen], cmpOpen).replace('in-cmp-article"', 'in-cmp-article in-cmp-side"')}
+    </aside>`;
+  }
+  $('#compare').addEventListener('click', e => {
+    const layer = e.target.closest('.in-layer [data-view]');
+    if (layer) {
+      const on = layer.getAttribute('aria-pressed') !== 'true';
+      layer.setAttribute('aria-pressed', String(on));
+      document.body.classList.toggle('hide-' + layer.dataset.view, !on);
+      return;
+    }
+    const mn = e.target.closest('[data-pick]');
+    if (mn) { cmpOpen = Number(mn.dataset.pick); paintCmpView(); $('#compare .in-cmp-why').innerHTML = '<p class="in-why-empty">문장을 누르면 “왜 이렇게 분석되었나요?”가 여기에 표시됩니다.</p>'; return; }
+    const mk = e.target.closest('.in-cmp-article mark[data-i]');
+    if (mk) { const ri = Number(mk.closest('[data-rec]').dataset.rec); showWhy(Number(mk.dataset.i), compareSet[ri], mk, $('#compare .in-cmp-why'), LETTERS[ri]); return; }
+    const o = e.target.closest('[data-open]');
+    if (o && compareSet) { current = compareSet[Number(o.dataset.open)]; render(current, false); return; }
+    if (e.target.id === 'cmp-again') { show('input'); return; }
+    if (e.target.id === 'cmp-save' && compareSet) {
+      const list = read(STORE, []); const arr = Array.isArray(list) ? list : [];
+      compareSet.slice().reverse().forEach(r => { if (!arr.some(x => x.id === r.id)) arr.unshift({...r, savedAt: today()}); });
+      if (write(STORE, arr)) { e.target.textContent = `${compareSet.length}개 기사 저장됨`; e.target.disabled = true; $('#cmp-go').hidden = false; }
+      else e.target.textContent = '저장할 수 없습니다 (브라우저 저장소 확인)';
     }
   });
 

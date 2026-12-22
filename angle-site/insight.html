@@ -35,7 +35,12 @@
         </svg>
       </div>
 
-      <div class="in-import">
+      <div class="in-mode" role="tablist" aria-label="분석 방식">
+        <button type="button" role="tab" data-mode="single" aria-selected="true">기사 하나 분석</button>
+        <button type="button" role="tab" data-mode="multi" aria-selected="false">여러 기사 비교 <small>2–5개</small></button>
+      </div>
+
+      <div class="in-import" id="single-import">
         <form class="in-block" id="url-form" novalidate>
           <label class="in-field-label" for="article-url">A · ARTICLE URL</label>
           <div class="in-url-row">
@@ -61,6 +66,16 @@
           <div class="in-actions"><span class="in-hint" id="text-status" role="status" aria-live="polite"></span><button class="in-button" type="submit">본문으로 분석 준비</button></div>
         </form>
       </div>
+
+      <form class="in-multi" id="multi-form" hidden novalidate>
+        <p class="in-multi-lead">같은 이슈를 다룬 기사 2~5개의 본문을 붙여넣으면, 한 번에 분석해 기사마다 어떤 각도로 쓰였는지 나란히 비교합니다.</p>
+        <div id="multi-slots"></div>
+        <div class="in-actions">
+          <button class="in-button ghost" type="button" id="add-slot">+ 기사 추가</button>
+          <span class="in-hint" id="multi-status" role="status" aria-live="polite"></span>
+          <button class="in-button" type="submit">여러 기사 비교하기</button>
+        </div>
+      </form>
     </section>
 
     <!-- 2. Confirm -->
@@ -79,6 +94,16 @@
         <button class="in-button ghost" type="button" id="back-input">다시 입력</button>
         <button class="in-button" type="button" id="run-analysis">이 기사 분석하기</button>
       </div>
+    </section>
+
+    <!-- 3b. Compare several articles -->
+    <section class="in-stage" id="stage-compare" hidden aria-labelledby="compare-title">
+      <div class="in-head">
+        <p class="in-label">COMPARE INSIGHT</p>
+        <h2 id="compare-title">같은 이슈, 기사들은 어떤 각도로 다를까요?</h2>
+        <p class="in-lead">각 기사의 문장에 나타난 관점을 같은 기준으로 분석해 나란히 놓았습니다. 기사의 옳고 그름을 판단하지 않습니다.</p>
+      </div>
+      <div id="compare"></div>
     </section>
 
     <!-- 3. Result -->
